@@ -117,6 +117,16 @@
         </div>
       </section>
 
+      <div
+        class="splitter col"
+        id="splitGroups"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-label="Ширина панели групп"
+        title="Потяните, чтобы изменить ширину. Двойной щелчок — вернуть по умолчанию"
+      ></div>
+
       <div class="stage" id="stage">
         <section class="panel" id="panelEvents" data-panel="events">
           <header class="panel-h">
@@ -154,6 +164,16 @@
         </section>
       </div>
 
+      <div
+        class="splitter col"
+        id="splitMedia"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-label="Ширина видеомонитора и карты"
+        title="Потяните, чтобы изменить ширину. Двойной щелчок — вернуть по умолчанию"
+      ></div>
+
       <section class="panel media-stack" id="panelMedia" data-panel="media">
         <div class="panel nested" id="panelVideo">
           <header class="panel-h">
@@ -163,22 +183,34 @@
                 <button type="button" class="active" data-mode="archive">Архив</button>
                 <button type="button" data-mode="live">Online</button>
               </div>
+              <button type="button" class="icon-btn" id="videoFull" aria-pressed="false">
+                <span class="material-symbols-outlined">open_in_full</span>
+              </button>
             </div>
           </header>
           <div class="panel-b video-body">
             <div class="cam-stage" id="videoStage"></div>
             <div class="cam-strip" id="camStrip" hidden></div>
-            <div class="timeline" id="timeline">
-              <span id="tlTime">14:31:08</span>
-              <input type="range" id="tlScrub" min="0" max="100" value="72" />
-              <span>сейчас</span>
-            </div>
           </div>
         </div>
+        <div
+          class="splitter row"
+          id="splitVideo"
+          role="separator"
+          tabindex="0"
+          aria-orientation="horizontal"
+          aria-label="Высота видеомонитора"
+          title="Потяните, чтобы изменить высоту. Двойной щелчок — вернуть по умолчанию"
+        ></div>
         <div class="panel nested" id="panelMap">
           <header class="panel-h">
             <h2>Карта</h2>
-            <span class="muted" id="mapCaption">Место сработки</span>
+            <div class="panel-h-actions grow">
+              <span class="muted" id="mapCaption">Место сработки</span>
+              <button type="button" class="icon-btn" id="mapFull" aria-pressed="false">
+                <span class="material-symbols-outlined">open_in_full</span>
+              </button>
+            </div>
           </header>
           <div class="panel-b map-body" id="mapRoot"></div>
         </div>

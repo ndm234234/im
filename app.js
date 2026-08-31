@@ -836,6 +836,7 @@
     onBreak: false,
     videoMode: "archive",
     activeCam: "device-23",
+    full: null,
   };
 
   const ACTIONS = {
@@ -994,6 +995,24 @@
     return null;
   }
 
+  // Цепочка групп от корня до той, где стоит устройство события.
+  // Устройство может встречаться и в сквозных подборках — берём первое вхождение.
+  function groupPathForDevices(deviceIds) {
+    const wanted = new Set(deviceIds || []);
+    const walk = (nodes, trail) => {
+      for (const node of nodes) {
+        if (node.isDevice) {
+          if (wanted.has(node.id)) return trail;
+          continue;
+        }
+        const found = walk(node.children || [], trail.concat(node.id));
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(TREE, []) || [];
+  }
+
   function collectDeviceIds(node) {
     if (!node) return [];
     if (node.isDevice) return [node.id];
@@ -1061,7 +1080,7 @@
     });
   }
 
-  function renderTreeHtml(nodes, level) {
+  function renderTreeHtml(nodes, level, trace) {
     const q = state.groupQuery.trim().toLowerCase();
     return visibleChildren(nodes)
       .map((item) => {
@@ -1077,10 +1096,11 @@
         const forceOpen = Boolean(q && hasKids && nodeMatchesQuery(item, q));
         const open = forceOpen || state.openGroups.has(item.id);
         const title = item.description || name;
+        const traced = trace.ids.has(item.id) ? (item.id === trace.leaf ? "trace trace-leaf" : "trace") : "";
         return `
           <li class="tree-node ${hasKids ? "has-children" : ""} ${open ? "open" : ""} ${
             state.groupId === item.id ? "active" : ""
-          } ${item.isDevice ? "is-device" : ""} ${hidden ? "hidden" : ""} level-${level}"
+          } ${traced} ${item.isDevice ? "is-device" : ""} ${hidden ? "hidden" : ""} level-${level}"
               data-id="${item.id}" data-type="${item.isDevice ? "device" : "group"}" role="treeitem">
             <div class="node-content" title="${escapeHtml(title)}">
               <span class="toggle-icon material-symbols-outlined">chevron_right</span>
@@ -1089,13 +1109,29 @@
               ${!item.isDevice && hasKids ? `<span class="tree-badge">${badgeText(item)}</span>` : ""}
               ${openCount ? `<span class="tree-ev ${crit ? "crit" : ""}">${openCount}</span>` : ""}
             </div>
-            ${hasKids ? `<ul role="group">${renderTreeHtml(item.children, level + 1)}</ul>` : ""}
+            ${hasKids ? `<ul role="group">${renderTreeHtml(item.children, level + 1, trace)}</ul>` : ""}
           </li>`;
       })
       .join("");
   }
 
+  let tracedEventId = null;
+
+  // Группа выбранного события подсвечивается вместе с родителями и
+  // раскрывается — но только при смене события, чтобы не мешать сворачиванию
+  function traceGroups() {
+    const ev = selected();
+    const path = ev ? groupPathForDevices(ev.deviceIds) : [];
+    const changed = (ev ? ev.id : null) !== tracedEventId;
+    if (changed) {
+      tracedEventId = ev ? ev.id : null;
+      path.forEach((id) => state.openGroups.add(id));
+    }
+    return { ids: new Set(path), leaf: path[path.length - 1] || null, changed };
+  }
+
   function renderGroups() {
+    const trace = traceGroups();
     const collapseBtn = $("groupsCollapseAll");
     const expanded = state.openGroups.size > 0;
     collapseBtn.querySelector(".material-symbols-outlined").textContent = expanded
@@ -1114,13 +1150,17 @@
           <span class="tree-ev ${crit ? "crit" : ""}">${open.length}</span>
         </div>
       </li>
-      ${renderTreeHtml(TREE, 0)}
+      ${renderTreeHtml(TREE, 0, trace)}
     `;
     const q = state.groupQuery.trim();
     const visible = [...$("groupsList").querySelectorAll(".tree-node")].filter(
       (n) => n.dataset.id !== "all" && !n.classList.contains("hidden")
     );
     $("groupsEmpty").hidden = !q || visible.length > 0;
+    if (trace.changed) {
+      const leaf = $("groupsList").querySelector(".trace-leaf > .node-content");
+      if (leaf) leaf.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function pageSequence(current, total) {
@@ -1264,9 +1304,10 @@
 
     root.innerHTML = `
       <div class="work-doc">
-        ${renderIncidentHead(ev, prog)}
-        ${workNote(ev)}
-        <ol class="crumbs" aria-label="Шаги сценария">
+        <div class="work-top">
+          ${renderIncidentHead(ev, prog)}
+          ${workNote(ev)}
+          <ol class="crumbs" aria-label="Шаги сценария">
           ${steps
             .map((s, idx) => {
               const open = canOpenStep(ev, idx);
@@ -1291,44 +1332,49 @@
               `;
             })
             .join("")}
-        </ol>
-        <div class="step-card">
-          <div class="step-h">
-            <strong>${escapeHtml(step.label)}</strong>
-            <span>${i + 1} из ${steps.length}${step.required ? "" : " · необязательно"}</span>
-          </div>
-          ${renderStepControl(step, ev, editable)}
+          </ol>
         </div>
-        <div class="scenario-actions">
-          <button type="button" class="btn ghost" id="stepBack" ${i === 0 ? "disabled" : ""}>Назад</button>
-          <div class="scenario-actions-end">
-            ${mine ? `<button type="button" class="btn ghost" id="escalateBtn">Эскалация</button>` : ""}
-            ${
-              foreign
-                ? `<button type="button" class="btn danger" id="takeoverBtn" ${
-                    state.onBreak ? "disabled" : ""
-                  }>Перехватить</button>`
-                : ""
-            }
-            ${
-              editable
-                ? last && canClose
-                  ? `<button type="button" class="btn primary" id="closeBtn">Закрыть инцидент</button>`
-                  : `<button type="button" class="btn primary" id="stepNext" ${canNext ? "" : "disabled"}>${
-                      last ? "К незаполненным" : "Далее"
-                    }</button>`
-                : !last && canOpenStep(ev, i + 1)
-                  ? `<button type="button" class="btn outline" id="stepNext">Далее</button>`
+        <div class="work-step">
+          <div class="step-card">
+            <div class="step-h">
+              <strong>${escapeHtml(step.label)}</strong>
+              <span>${i + 1} из ${steps.length}${step.required ? "" : " · необязательно"}</span>
+            </div>
+            ${renderStepControl(step, ev, editable)}
+          </div>
+        </div>
+        <div class="work-bottom">
+          <div class="scenario-actions">
+            <button type="button" class="btn ghost" id="stepBack" ${i === 0 ? "disabled" : ""}>Назад</button>
+            <div class="scenario-actions-end">
+              ${mine ? `<button type="button" class="btn ghost" id="escalateBtn">Эскалация</button>` : ""}
+              ${
+                foreign
+                  ? `<button type="button" class="btn danger" id="takeoverBtn" ${
+                      state.onBreak ? "disabled" : ""
+                    }>Перехватить</button>`
                   : ""
-            }
+              }
+              ${
+                editable
+                  ? last && canClose
+                    ? `<button type="button" class="btn primary" id="closeBtn">Закрыть инцидент</button>`
+                    : `<button type="button" class="btn primary" id="stepNext" ${canNext ? "" : "disabled"}>${
+                        last ? "К незаполненным" : "Далее"
+                      }</button>`
+                  : !last && canOpenStep(ev, i + 1)
+                    ? `<button type="button" class="btn outline" id="stepNext">Далее</button>`
+                    : ""
+              }
+            </div>
           </div>
+          ${
+            last && editable && !canClose && incomplete !== -1
+              ? `<p class="step-hint">Сначала шаг ${incomplete + 1}: ${escapeHtml(stepShort(steps[incomplete]))}</p>`
+              : ""
+          }
+          ${renderLog(ev)}
         </div>
-        ${
-          last && editable && !canClose && incomplete !== -1
-            ? `<p class="step-hint">Сначала шаг ${incomplete + 1}: ${escapeHtml(stepShort(steps[incomplete]))}</p>`
-            : ""
-        }
-        ${renderLog(ev)}
       </div>
     `;
   }
@@ -1410,8 +1456,30 @@
     return "";
   }
 
-  function applyMediaLayout(ev) {
-    $("panelMedia").dataset.media = ev && ev.media ? ev.media : "both";
+  function mediaMode() {
+    const ev = selected();
+    return ev && ev.media ? ev.media : "both";
+  }
+
+  function applyMediaLayout() {
+    $("panelMedia").dataset.media = mediaMode();
+  }
+
+  // Разворот на всю рабочую область и переключатели панелей — одна раскладка
+  function applyLayoutState() {
+    const ws = $("workspace");
+    const mode = mediaMode();
+    if (state.full && mode !== "both" && mode !== state.full) state.full = null;
+    ws.dataset.groups = state.groupsOn ? "on" : "off";
+    ws.dataset.mediapanel = state.mediaOn ? "on" : "off";
+    if (state.full) ws.dataset.full = state.full;
+    else delete ws.dataset.full;
+  }
+
+  function toggleFull(which) {
+    state.full = state.full === which ? null : which;
+    applyLayoutState();
+    renderTopbar();
   }
 
   function renderVideo() {
@@ -1420,7 +1488,6 @@
     if (!cams.length) {
       $("videoStage").innerHTML = `<div class="empty">К инциденту не привязаны камеры</div>`;
       $("camStrip").hidden = true;
-      $("timeline").hidden = true;
       return;
     }
     if (!cams.includes(state.activeCam)) state.activeCam = cams[0];
@@ -1472,10 +1539,6 @@
         <span class="cam-counter">${idx + 1} / ${cams.length}</span>
       `;
     }
-
-    $("timeline").hidden = false;
-    $("tlTime").textContent = live ? nowStamp() : ev.time;
-    $("timeline").style.opacity = live ? "0.35" : "1";
   }
 
   function stepCamera(delta) {
@@ -1494,8 +1557,7 @@
     const cams = ev ? ev.cameras : [];
     const pin = ev ? ev.pin : { x: 210, y: 118 };
     $("mapRoot").innerHTML = `
-      <svg class="map-svg" viewBox="0 0 400 260" role="img" aria-label="План места инцидента">
-        <rect x="24" y="24" width="352" height="212" fill="var(--map-floor)" stroke="var(--stroke-2)"/>
+      <svg class="map-svg" viewBox="32 32 336 196" role="img" aria-label="План места инцидента">
         <rect x="40" y="40" width="90" height="70" fill="var(--map-room)" stroke="var(--stroke-2)"/>
         <rect x="140" y="40" width="140" height="90" fill="var(--map-room-2)" stroke="var(--stroke-2)"/>
         <rect x="290" y="40" width="70" height="70" fill="var(--map-room)" stroke="var(--stroke-2)"/>
@@ -1555,9 +1617,8 @@
     const ws = $("workspace");
     if (state.mode !== "work" && state.mobileView === "card") state.mobileView = "queue";
     ws.dataset.mode = state.mode;
-    ws.dataset.groups = state.groupsOn ? "on" : "off";
-    ws.dataset.mediapanel = state.mediaOn ? "on" : "off";
     ws.dataset.view = state.mobileView;
+    applyLayoutState();
     renderTopbar();
     renderGroups();
     if (state.mode === "queue") {
@@ -1566,7 +1627,7 @@
       renderWorkHeader(selected());
       renderScenario();
     }
-    applyMediaLayout(selected());
+    applyMediaLayout();
     renderVideo();
     renderMap();
     renderStatus();
@@ -1609,6 +1670,25 @@
       "Скрыть видеомонитор и карту",
       "Показать видеомонитор и карту"
     );
+    const mode = mediaMode();
+    syncToggle(
+      $("videoFull"),
+      state.full === "video",
+      "close_fullscreen",
+      "open_in_full",
+      "Свернуть видеомонитор (Esc)",
+      "Развернуть видеомонитор на всю рабочую область"
+    );
+    syncToggle(
+      $("mapFull"),
+      state.full === "map",
+      "close_fullscreen",
+      "open_in_full",
+      "Свернуть карту (Esc)",
+      "Развернуть карту на всю рабочую область"
+    );
+    $("videoFull").disabled = mode === "map";
+    $("mapFull").disabled = mode === "video";
     $("dutyBadge").textContent = state.onBreak ? "Перерыв" : "На смене";
     $("dutyBadge").classList.toggle("off", state.onBreak);
     $("breakBtnLabel").textContent = state.onBreak ? "Вернуться на смену" : "Уйти на перерыв";
@@ -1715,7 +1795,114 @@
     return open[0] || null;
   }
 
+  /* ===== Сплиттеры: группы | очередь-карточка | видеомонитор + карта ===== */
+
+  const LAYOUT_VARS = { groups: "--w-groups-user", media: "--w-media-user", video: "--h-video-user" };
+  const LAYOUT_MIN = { groups: 200, media: 280, stage: 320, video: 160, map: 160 };
+  const SPLIT_W = 1;
+
+  function setLayoutVar(key, px) {
+    document.documentElement.style.setProperty(LAYOUT_VARS[key], `${Math.round(px)}px`);
+  }
+
+  function storeLayout() {
+    const style = document.documentElement.style;
+    const data = {};
+    Object.entries(LAYOUT_VARS).forEach(([key, name]) => {
+      const px = parseFloat(style.getPropertyValue(name));
+      if (px > 0) data[key] = Math.round(px);
+    });
+    try {
+      localStorage.setItem("im-layout", JSON.stringify(data));
+    } catch (err) {
+      /* приватный режим: раскладка живёт только до перезагрузки */
+    }
+  }
+
+  function restoreLayout() {
+    let data = {};
+    try {
+      data = JSON.parse(localStorage.getItem("im-layout") || "{}") || {};
+    } catch (err) {
+      data = {};
+    }
+    Object.keys(LAYOUT_VARS).forEach((key) => {
+      const px = Number(data[key]);
+      if (px > 0) setLayoutVar(key, px);
+    });
+  }
+
+  // Панель не уже своего минимума и не отбирает место у центральной колонки
+  function splitRange(key) {
+    if (key === "video") {
+      const stack = $("panelMedia").getBoundingClientRect().height;
+      return [LAYOUT_MIN.video, stack - LAYOUT_MIN.map - SPLIT_W];
+    }
+    const ws = $("workspace").getBoundingClientRect().width;
+    const other = key === "groups" ? $("panelMedia") : $("panelGroups");
+    const busy = other.getBoundingClientRect().width;
+    return [LAYOUT_MIN[key], ws - busy - LAYOUT_MIN.stage - SPLIT_W * 2];
+  }
+
+  function splitSize(key) {
+    if (key === "video") return $("panelVideo").getBoundingClientRect().height;
+    return $(key === "groups" ? "panelGroups" : "panelMedia").getBoundingClientRect().width;
+  }
+
+  function clampSize(v, min, max) {
+    return max < min ? min : Math.min(Math.max(v, min), max);
+  }
+
+  function bindSplitter(id, key, axis) {
+    const el = $(id);
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const [min, max] = splitRange(key);
+      const from = axis === "col" ? e.clientX : e.clientY;
+      const size = splitSize(key);
+      // Панель справа растёт влево, поэтому знак смещения зеркальный
+      const sign = key === "media" ? -1 : 1;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("dragging");
+      document.body.dataset.resize = axis;
+      const move = (ev) => {
+        const to = axis === "col" ? ev.clientX : ev.clientY;
+        setLayoutVar(key, clampSize(size + (to - from) * sign, min, max));
+      };
+      const stop = () => {
+        el.classList.remove("dragging");
+        delete document.body.dataset.resize;
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", stop);
+        el.removeEventListener("pointercancel", stop);
+        storeLayout();
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+    });
+    el.addEventListener("dblclick", () => {
+      document.documentElement.style.removeProperty(LAYOUT_VARS[key]);
+      storeLayout();
+    });
+    el.addEventListener("keydown", (e) => {
+      const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const [min, max] = splitRange(key);
+      const step = e.shiftKey ? 48 : 16;
+      setLayoutVar(key, clampSize(splitSize(key) + (key === "media" ? -dir : dir) * step, min, max));
+      storeLayout();
+    });
+  }
+
   function bind() {
+    restoreLayout();
+    bindSplitter("splitGroups", "groups", "col");
+    bindSplitter("splitMedia", "media", "col");
+    bindSplitter("splitVideo", "video", "row");
     $("themeMode").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-theme]");
       if (!btn) return;
@@ -1723,14 +1910,17 @@
     });
     $("toggleGroups").addEventListener("click", () => {
       state.groupsOn = !state.groupsOn;
-      $("workspace").dataset.groups = state.groupsOn ? "on" : "off";
+      applyLayoutState();
       renderTopbar();
     });
     $("toggleMedia").addEventListener("click", () => {
       state.mediaOn = !state.mediaOn;
-      $("workspace").dataset.mediapanel = state.mediaOn ? "on" : "off";
+      if (!state.mediaOn) state.full = null;
+      applyLayoutState();
       renderTopbar();
     });
+    $("videoFull").addEventListener("click", () => toggleFull("video"));
+    $("mapFull").addEventListener("click", () => toggleFull("map"));
     $("backToQueue").addEventListener("click", () => backToQueue());
     $("eventFilter").addEventListener("change", (e) => {
       state.filter = e.target.value;
@@ -1804,7 +1994,8 @@
       state.selectedId = row.dataset.id;
       focusCameras(selected());
       renderEvents();
-      applyMediaLayout(selected());
+      renderGroups();
+      applyMediaLayout();
       renderVideo();
       renderMap();
       renderStatus();
@@ -1995,6 +2186,10 @@
       const openModal = document.querySelector(".modal:not([hidden])");
       if (openModal) {
         openModal.hidden = true;
+        return;
+      }
+      if (state.full) {
+        toggleFull(state.full);
         return;
       }
       if (state.groupsOn && narrowQuery.matches) {
