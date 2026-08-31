@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Axxon Incident Manager — рабочее место оператора</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="brand-text">
+          <strong>Incident Manager</strong>
+          <span>Axxon Next · ITV</span>
+        </div>
+      </div>
+
+      <div class="topbar-cluster">
+        <button type="button" class="icon-btn" id="toggleGroups" aria-pressed="true">
+          <span class="material-symbols-outlined">left_panel_close</span>
+        </button>
+        <button type="button" class="icon-btn" id="toggleMedia" aria-pressed="true">
+          <span class="material-symbols-outlined">right_panel_close</span>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="menu" id="helpMenu">
+          <button type="button" class="icon-btn" id="helpBtn" aria-haspopup="menu" aria-expanded="false" title="Справка и полезные ссылки">
+            <span class="material-symbols-outlined">help</span>
+          </button>
+          <div class="menu-pop" role="menu" hidden>
+            <button type="button" class="menu-item" id="hotkeysBtn" role="menuitem">
+              <span class="material-symbols-outlined">keyboard</span>
+              Горячие клавиши
+              <kbd>?</kbd>
+            </button>
+            <div class="menu-sep"></div>
+            <div class="menu-label">Регламенты и контакты</div>
+            <a href="#" role="menuitem" data-link="Телефоны ответственных">Телефоны ответственных</a>
+            <a href="#" role="menuitem" data-link="Регламент охраны ТЦ">Регламент охраны ТЦ</a>
+            <a href="#" role="menuitem" data-link="Схема эвакуации «Мега»">Схема эвакуации «Мега»</a>
+            <a href="#" role="menuitem" data-link="Контакты МЧС / полиция">Контакты МЧС / полиция</a>
+          </div>
+        </div>
+
+        <div class="menu" id="userMenu">
+          <button type="button" class="user-btn" id="userBtn" aria-haspopup="menu" aria-expanded="false">
+            <span class="operator-meta">
+              <strong>Иванов А. С.</strong>
+              <span>Оператор · смена 08:00–20:00</span>
+            </span>
+            <span class="duty" id="dutyBadge">На смене</span>
+            <span class="material-symbols-outlined chevron">expand_more</span>
+          </button>
+          <div class="menu-pop wide" role="menu" hidden>
+            <button type="button" class="menu-item" id="breakBtn" role="menuitem">
+              <span class="material-symbols-outlined">coffee</span>
+              <span id="breakBtnLabel">Уйти на перерыв</span>
+              <kbd>B</kbd>
+            </button>
+            <div class="menu-sep"></div>
+            <div class="menu-row">
+              <span class="menu-label">Схема</span>
+              <div class="seg icons" id="themeMode" role="radiogroup" aria-label="Цветовая схема">
+                <button type="button" data-theme="auto" role="radio" aria-checked="true" title="Как в системе" aria-label="Как в системе">
+                  <span class="material-symbols-outlined">brightness_auto</span>
+                </button>
+                <button type="button" data-theme="dark" role="radio" aria-checked="false" title="Тёмная схема" aria-label="Тёмная схема">
+                  <span class="material-symbols-outlined">dark_mode</span>
+                </button>
+                <button type="button" data-theme="light" role="radio" aria-checked="false" title="Светлая схема" aria-label="Светлая схема">
+                  <span class="material-symbols-outlined">light_mode</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <time class="clock" id="clock">14:32:11</time>
+      </div>
+    </header>
+
+    <div class="break-banner" id="breakBanner" hidden>
+      События удерживаются в очереди диспетчера. Статус смены: перерыв. Новые инциденты вам не назначаются.
+    </div>
+
+    <main class="workspace" id="workspace" data-mode="queue" data-groups="on" data-mediapanel="on" data-view="queue">
+      <div class="groups-scrim" id="groupsScrim"></div>
+      <section class="panel" id="panelGroups" data-panel="groups">
+        <header class="panel-h">
+          <h2>Группы</h2>
+          <div class="panel-h-actions">
+            <button type="button" class="icon-btn" id="groupsCollapseAll" title="Свернуть все группы">
+              <span class="material-symbols-outlined">unfold_less</span>
+            </button>
+            <button type="button" class="icon-btn drawer-close" id="groupsClose" title="Закрыть панель групп" aria-label="Закрыть панель групп">
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
+        </header>
+        <div class="panel-b groups-body">
+          <div class="groups-search">
+            <div class="search-wrapper">
+              <span class="material-symbols-outlined">search</span>
+              <input type="search" class="search-input" id="groupSearch" placeholder="Поиск в группах..." />
+            </div>
+          </div>
+          <div class="groups-scroll">
+            <ul class="tree" id="groupsList" role="tree"></ul>
+            <div class="empty" id="groupsEmpty" hidden>Ничего не найдено</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="stage" id="stage">
+        <section class="panel" id="panelEvents" data-panel="events">
+          <header class="panel-h">
+            <h2>Очередь <em id="eventsCount">0</em></h2>
+            <div class="panel-h-actions">
+              <button type="button" class="btn small" id="groupProcessBtn" disabled>Обработать как одно</button>
+            </div>
+          </header>
+          <div class="panel-b events-body">
+            <div class="events-toolbar">
+              <div class="search-wrapper">
+                <span class="material-symbols-outlined">search</span>
+                <input type="search" class="search-input" id="eventSearch" placeholder="Поиск по объекту, типу, ID..." />
+              </div>
+              <select id="eventFilter" class="search-input">
+                <option value="open">Открытые</option>
+                <option value="mine">Мои</option>
+                <option value="foreign">Чужие</option>
+                <option value="all">Все</option>
+              </select>
+            </div>
+            <div class="events-list" id="eventsList"></div>
+            <nav class="events-pager" id="eventsPager" aria-label="Страницы очереди" hidden></nav>
+          </div>
+        </section>
+
+        <section class="panel" id="panelScenario" data-panel="scenario">
+          <header class="panel-h work-h">
+            <button type="button" class="btn ghost" id="backToQueue" title="Приостановить и вернуться к очереди (Esc)">
+              <span class="material-symbols-outlined">arrow_back</span>К очереди
+            </button>
+            <h2 id="workTitle">Обработка</h2>
+          </header>
+          <div class="panel-b" id="scenarioRoot"></div>
+        </section>
+      </div>
+
+      <section class="panel media-stack" id="panelMedia" data-panel="media">
+        <div class="panel nested" id="panelVideo">
+          <header class="panel-h">
+            <h2>Видеомонитор</h2>
+            <div class="panel-h-actions">
+              <div class="seg" id="videoMode">
+                <button type="button" class="active" data-mode="archive">Архив</button>
+                <button type="button" data-mode="live">Online</button>
+              </div>
+            </div>
+          </header>
+          <div class="panel-b video-body">
+            <div class="cam-stage" id="videoStage"></div>
+            <div class="cam-strip" id="camStrip" hidden></div>
+            <div class="timeline" id="timeline">
+              <span id="tlTime">14:31:08</span>
+              <input type="range" id="tlScrub" min="0" max="100" value="72" />
+              <span>сейчас</span>
+            </div>
+          </div>
+        </div>
+        <div class="panel nested" id="panelMap">
+          <header class="panel-h">
+            <h2>Карта</h2>
+            <span class="muted" id="mapCaption">Место сработки</span>
+          </header>
+          <div class="panel-b map-body" id="mapRoot"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusIncident">Очередь ожидает выбора события</span>
+      <span id="statusSteps"></span>
+      <span id="statusSla"></span>
+      <span id="statusQueue"></span>
+    </footer>
+
+    <nav class="mobile-nav" id="mobileNav" aria-label="Разделы">
+      <button type="button" data-view="queue" class="active" aria-current="page">
+        <span class="material-symbols-outlined">list_alt</span>
+        Очередь
+        <span class="nav-count" id="navQueueCount">0</span>
+      </button>
+      <button type="button" data-view="card">
+        <span class="material-symbols-outlined">assignment</span>
+        Карточка
+      </button>
+      <button type="button" data-view="media">
+        <span class="material-symbols-outlined">videocam</span>
+        Видео и карта
+      </button>
+    </nav>
+  </div>
+
+  <div class="modal" id="modalEscalate" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalEscalateTitle">
+      <h3 id="modalEscalateTitle">Эскалация события</h3>
+      <p class="muted">Событие и прогресс сценария будут переданы выбранному оператору.</p>
+      <label class="field">
+        <span>Кому</span>
+        <select id="escalateTarget">
+          <option value="Петрова М. · старший смены">Петрова М. · старший смены</option>
+          <option value="Сидоров К. · оператор">Сидоров К. · оператор</option>
+          <option value="Дежурный ЦОД">Дежурный ЦОД</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Причина</span>
+        <textarea id="escalateReason" rows="3" placeholder="Почему требуется эскалация"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="modalEscalate">Отмена</button>
+        <button type="button" class="btn primary" id="escalateConfirm">Передать</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modalHotkeys" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalHotkeysTitle">
+      <h3 id="modalHotkeysTitle">Горячие клавиши</h3>
+      <table class="keys">
+        <tr><td><kbd>N</kbd></td><td>Взять следующее новое событие</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Приостановить и вернуться к очереди</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>Закрыть инцидент (если сценарий заполнен)</td></tr>
+        <tr><td><kbd>E</kbd></td><td>Эскалация</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Перехватить чужое событие</td></tr>
+        <tr><td><kbd>G</kbd></td><td>Обработать выделенные как одно</td></tr>
+        <tr><td><kbd>B</kbd></td><td>Перерыв / возврат на смену</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Карусель камер</td></tr>
+        <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Камера по номеру</td></tr>
+        <tr><td><kbd>?</kbd></td><td>Эта справка</td></tr>
+      </table>
+      <p class="muted">Набор можно будет задавать «под себя» в настройках оператора.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn primary" data-close="modalHotkeys">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toasts" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
